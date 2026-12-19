@@ -5,7 +5,7 @@
  *
  * Ao publicar uma mudança, aumente CACHE_VERSION para forçar a troca do cache.
  */
-const CACHE_VERSION = 'romaneio-v1.1.0';
+const CACHE_VERSION = 'romaneio-v1.2.0';
 
 const ASSETS = [
   './',

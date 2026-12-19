@@ -27,6 +27,8 @@ const state = {
   settings: store.loadSettings(),
   drafts: store.loadAllDrafts(),
   forms: {}, // formulário em andamento de cada menu (só na memória)
+  view: 'inicio', // 'inicio' (menu inicial) ou o id de um menu
+  newCase: false, // a próxima foto é de uma capa nova (cartão "Capa nova")
   editingId: null,
   formImageId: null,
   formImageAuto: null, // 'catalogo' | 'lembrada' quando a foto entrou sozinha; null quando foi escolhida à mão
@@ -42,8 +44,11 @@ const isTouch = matchMedia('(pointer: coarse)').matches;
 const el = {
   tabs: $('#tabs'),
   brandSub: $('#brandSub'),
-  metaCard: $('#metaCard'),
-  metaSummary: $('#metaSummary'),
+  home: $('#home'),
+  homeError: $('#homeError'),
+  menuGrid: $('#menuGrid'),
+  menuView: $('#menuView'),
+  actionBar: $('#actionBar'),
   mUnidade: $('#mUnidade'),
   mResponsavel: $('#mResponsavel'),
   mNumero: $('#mNumero'),
@@ -198,9 +203,12 @@ function readForm({ forEdit = false } = {}) {
 /* ---------- Render: menus ---------- */
 
 function renderTabs() {
-  el.tabs.innerHTML = CATEGORIES.map((c) => {
+  const home = state.view === 'inicio';
+  el.tabs.innerHTML = `<button type="button" role="tab" class="tab tab-home" data-tab="inicio" aria-selected="${home}" style="--tab:#111827">
+      ${icons.home}<span>Início</span>
+    </button>` + CATEGORIES.map((c) => {
     const n = state.drafts[c.id].items.length;
-    const active = c.id === state.catId;
+    const active = !home && c.id === state.catId;
     return `<button type="button" role="tab" class="tab" data-tab="${c.id}" aria-selected="${active}" style="--tab:${c.color}">
       <span>${esc(c.label)}</span>
       <span class="badge" aria-label="${n} itens">${n}</span>
@@ -209,29 +217,62 @@ function renderTabs() {
 }
 
 function applyAccent() {
-  document.documentElement.style.setProperty('--accent', cat().color);
+  document.documentElement.style.setProperty('--accent', state.view === 'inicio' ? '#111827' : cat().color);
 }
 
-/* ---------- Render: dados do pedido ---------- */
+/* ---------- Render: menu inicial e dados do pedido ---------- */
+
+/** O que falta preencher no menu inicial. */
+function missingHomeFields() {
+  const s = state.settings;
+  return [
+    !s.unidade && { input: el.mUnidade, label: 'o quiosque/unidade' },
+    !s.responsavel && { input: el.mResponsavel, label: 'o responsável' },
+    !s.numero && { input: el.mNumero, label: 'o nº do pedido' },
+  ].filter(Boolean);
+}
+
+function showHomeErrors(missing = missingHomeFields(), { focus = true } = {}) {
+  for (const input of [el.mUnidade, el.mResponsavel, el.mNumero]) input.removeAttribute('aria-invalid');
+  if (!missing.length) {
+    el.homeError.textContent = '';
+    return;
+  }
+  for (const m of missing) m.input.setAttribute('aria-invalid', 'true');
+  const labels = missing.map((m) => m.label);
+  el.homeError.textContent = `Antes de abrir um menu, preencha ${labels.length > 1 ? `${labels.slice(0, -1).join(', ')} e ${labels.at(-1)}` : labels[0]}.`;
+  if (focus) missing[0].input.focus();
+}
+
+function renderHome() {
+  el.menuGrid.innerHTML = CATEGORIES.map((c) => {
+    const t = totalsOf(state.drafts[c.id].items);
+    return `<button type="button" class="menu-tile" data-go="${c.id}" style="--tile:${c.color}">
+      <span class="menu-tile-name">${esc(c.label)}</span>
+      <span class="menu-tile-count">${t.linhas ? `${plural(t.linhas, 'item', 'itens')} · ${t.unidades} un.` : 'vazio'}</span>
+      <span class="menu-tile-go" aria-hidden="true">${icons.chevron}</span>
+    </button>`;
+  }).join('');
+}
 
 function renderMeta() {
   const d = draft();
   const s = state.settings;
   if (document.activeElement !== el.mUnidade) el.mUnidade.value = s.unidade;
   if (document.activeElement !== el.mResponsavel) el.mResponsavel.value = s.responsavel;
-  if (document.activeElement !== el.mNumero) el.mNumero.value = d.numero;
+  if (document.activeElement !== el.mNumero) el.mNumero.value = s.numero;
   if (document.activeElement !== el.mObs) el.mObs.value = d.observacao || '';
+  $('#obsCat').textContent = cat().label;
   refreshDateField();
-  const parts = [s.unidade || 'Unidade não definida', s.responsavel, d.numero].filter(Boolean);
-  el.metaSummary.textContent = parts.join(' · ');
-  el.brandSub.textContent = s.unidade ? `Pedido ${s.unidade}` : 'Pedidos do quiosque em PDF';
+  const parts = [s.unidade, s.responsavel, s.numero && `Nº ${s.numero}`].filter(Boolean);
+  el.brandSub.textContent = parts.length ? parts.join(' · ') : 'Preencha os dados do pedido';
 }
 
 function refreshDateField() {
-  const d = draft();
+  const s = state.settings;
   if (document.activeElement === el.mDataHora) return;
-  const auto = !d.dataHora;
-  el.mDataHora.value = toLocalInput(auto ? new Date() : new Date(d.dataHora));
+  const auto = !s.dataHora;
+  el.mDataHora.value = toLocalInput(auto ? new Date() : new Date(s.dataHora));
   el.mDataAuto.textContent = auto ? '(automática)' : '(fixada)';
   el.mDataNow.hidden = auto;
 }
@@ -306,17 +347,72 @@ function renderImagePreview() {
     : `<div class="image-empty">${icons.image}<span>Sem foto</span></div>`;
 }
 
+/** Capas com foto sua que não estão no catálogo embutido (mais recentes primeiro). */
+function customEntries(c = cat()) {
+  const builtIn = new Set(c.catalog.map((e) => foldKey(e.produto)));
+  return store.photoEntries(c).filter((e) => !builtIn.has(foldKey(e.nome)));
+}
+
 function renderCatalogStrip() {
   const entries = catalogOf();
   const box = $('#catalogStrip');
   $('#catalogCaption').hidden = !entries.length;
   box.hidden = !entries.length;
+  if (!entries.length) {
+    box.innerHTML = '';
+    return;
+  }
   const current = foldKey(el.fProduto.value);
-  box.innerHTML = entries.map((e) => `
+  const custom = customEntries();
+  const missing = custom.filter((e) => !state.thumbs.has(e.id));
+  const newCard = `
+    <button type="button" class="cat-card cat-new" data-newcase>
+      <span class="cat-new-icon">${icons.camera}</span>
+      <span>Capa nova<small>${isTouch ? 'tirar foto' : 'enviar foto'}</small></span>
+    </button>`;
+  const customCards = custom.map((e) => `
+    <div class="cat-wrap">
+      <button type="button" class="cat-card" data-catalog="${esc(e.nome)}" aria-pressed="${foldKey(e.nome) === current}">
+        ${state.thumbs.get(e.id) ? `<img src="${state.thumbs.get(e.id)}" alt="">` : `<span class="cat-ph">${icons.image}</span>`}
+        <span>${esc(e.nome)}</span>
+        <em class="cat-tag">sua foto</em>
+      </button>
+      <button type="button" class="cat-del" data-forget="${esc(e.nome)}" aria-label="Tirar ${esc(e.nome)} do catálogo">${icons.x}</button>
+    </div>`).join('');
+  const builtInCards = entries.map((e) => `
     <button type="button" class="cat-card" data-catalog="${esc(e.produto)}" aria-pressed="${foldKey(e.produto) === current}">
       <img src="${esc(e.foto)}" alt="" loading="lazy" decoding="async">
       <span>${esc(e.produto)}</span>
     </button>`).join('');
+  box.innerHTML = newCard + customCards + builtInCards;
+  if (missing.length) {
+    Promise.all(missing.map(async (e) => state.thumbs.set(e.id, (await images.getImage(e.id))?.dataUrl ?? ''))).then(renderCatalogStrip);
+  }
+}
+
+/** Cartão "Capa nova": abre a câmera (ou o seletor de arquivo no computador). */
+function startNewCase() {
+  const produto = el.fProduto.value;
+  // se o campo tem uma capa que já está no catálogo, a foto nova é de outra capa: limpa o nome
+  if (catalogEntryFor(produto) || customEntries().some((e) => foldKey(e.nome) === foldKey(produto))) {
+    el.fProduto.value = '';
+    updateCatalogPressed();
+  }
+  state.newCase = true;
+  (isTouch ? el.inCamera : el.inFile).click();
+}
+
+function forgetCustom(nome) {
+  const c = cat();
+  const removed = store.forgetPhoto(c, nome);
+  renderCatalogStrip();
+  toast(`${nome} saiu do catálogo (os itens do pedido continuam com a foto).`, {
+    action: 'Desfazer',
+    onAction: () => {
+      if (removed) store.rememberPhoto(c, removed.nome, removed.id);
+      renderCatalogStrip();
+    },
+  });
 }
 
 function updateCatalogPressed() {
@@ -469,6 +565,7 @@ async function ensureThumbs() {
 
 function renderItems() {
   renderTabs();
+  if (cat().catalog.length) renderCatalogStrip();
   renderList();
   renderTotals();
   renderDatalists();
@@ -480,6 +577,7 @@ function renderAll() {
   applyAccent();
   renderTabs();
   renderMeta();
+  renderHome();
   renderExample();
   renderFormLabels();
   renderCatalogStrip();
@@ -700,13 +798,13 @@ async function clearOrder() {
   }
   const ok = await confirmBox(
     `Limpar o pedido de ${esc(c.label)}?`,
-    `${plural(d.items.length, 'linha será removida', 'linhas serão removidas')} e o pedido ganha um número novo. Unidade, responsável e a biblioteca de fotos continuam salvos.`,
+    `${plural(d.items.length, 'linha será removida', 'linhas serão removidas')} só deste menu. O nº do pedido, os outros menus e as fotos continuam.`,
     { okLabel: 'Limpar pedido', danger: true }
   );
   if (!ok) return;
   const old = d;
   const catId = state.catId;
-  state.drafts[catId] = store.newDraft(c);
+  state.drafts[catId] = { ...store.newDraft(), observacao: '' };
   store.saveDraft(c, state.drafts[catId]);
   resetForm({ keepProduct: false });
   renderAll();
@@ -722,6 +820,39 @@ async function clearOrder() {
   });
 }
 
+async function startNewOrder() {
+  const total = CATEGORIES.reduce((sum, c) => sum + state.drafts[c.id].items.length, 0);
+  const ok = await confirmBox(
+    'Começar um novo pedido?',
+    total
+      ? `${total === 1 ? 'O item dos 4 menus será removido' : `Os ${total} itens dos 4 menus serão removidos`} e o pedido ganha um número novo. Unidade, responsável, catálogo e fotos continuam.`
+      : 'O pedido ganha um número novo. Unidade, responsável, catálogo e fotos continuam.',
+    { okLabel: 'Começar novo pedido', danger: total > 0 }
+  );
+  if (!ok) return;
+  const previous = { drafts: state.drafts, numero: state.settings.numero, dataHora: state.settings.dataHora };
+  state.drafts = Object.fromEntries(CATEGORIES.map((c) => [c.id, store.newDraft()]));
+  for (const c of CATEGORIES) store.saveDraft(c, state.drafts[c.id]);
+  state.settings.numero = store.nextOrderNumber();
+  state.settings.dataHora = null;
+  persistSettings();
+  state.forms = {};
+  resetForm({ keepProduct: false });
+  renderAll();
+  toast(`Novo pedido: Nº ${state.settings.numero}`, {
+    action: 'Desfazer',
+    ms: 8000,
+    onAction: () => {
+      state.drafts = previous.drafts;
+      for (const c of CATEGORIES) store.saveDraft(c, state.drafts[c.id]);
+      state.settings.numero = previous.numero;
+      state.settings.dataHora = previous.dataHora;
+      persistSettings();
+      renderAll();
+    },
+  });
+}
+
 /* ---------- Ações: fotos ---------- */
 
 async function attachImage(blob, name) {
@@ -731,8 +862,17 @@ async function attachImage(blob, name) {
     state.thumbs.set(rec.id, rec.dataUrl);
     state.formImageId = rec.id;
     state.formImageAuto = null;
+    state.photoOptOut = null;
     renderImagePreview();
     images.pruneLibrary(keepIds());
+    if (state.newCase) {
+      state.newCase = false;
+      el.fProduto.focus({ preventScroll: true });
+      el.fProduto.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      toast(clean(el.fProduto.value)
+        ? 'Foto pronta. Escolha o modelo e adicione: a capa entra no catálogo com essa foto.'
+        : 'Foto pronta. Agora escreva o nome da capa nova.', { ms: 6000 });
+    }
   } catch (err) {
     toast(err.message || 'Não consegui usar essa imagem.', { variant: 'error', ms: 8000 });
   } finally {
@@ -741,6 +881,7 @@ async function attachImage(blob, name) {
 }
 
 async function pasteFromClipboard() {
+  state.newCase = false;
   if (!navigator.clipboard?.read) {
     toast('Este navegador não deixa ler a área de transferência por botão. Use Ctrl+V (ou toque e segure > Colar).', { ms: 7000 });
     return;
@@ -761,6 +902,7 @@ async function pasteFromClipboard() {
 }
 
 async function openLibrary() {
+  state.newCase = false;
   const catalog = catalogOf();
   const list = await images.listImages(48);
   if (!list.length && !catalog.length) {
@@ -813,7 +955,8 @@ async function generatePdf() {
   renderTotals();
   let result;
   try {
-    result = await buildRomaneio({ cat: cat(), draft: d, settings: state.settings });
+    const order = { ...d, numero: state.settings.numero, dataHora: state.settings.dataHora };
+    result = await buildRomaneio({ cat: cat(), draft: order, settings: state.settings });
   } catch (err) {
     console.error(err);
     toast(err.message || 'Erro ao gerar o PDF.', { variant: 'error', ms: 8000 });
@@ -886,7 +1029,8 @@ async function exportJson() {
   });
   if (!value) return;
   const catIds = value === 'all' ? CATEGORIES.map((x) => x.id) : [c.id];
-  const payload = await buildExport({ catIds, drafts: state.drafts, settings: state.settings, includeImages: data.fotos });
+  const drafts = Object.fromEntries(Object.entries(state.drafts).map(([id, d]) => [id, { ...d, numero: state.settings.numero }]));
+  const payload = await buildExport({ catIds, drafts, settings: state.settings, includeImages: data.fotos });
   const today = new Date().toISOString().slice(0, 10);
   const name = value === 'all' ? `backup-romaneio-${today}.json` : `pedido-${c.id}-${today}.json`;
   downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), name);
@@ -927,7 +1071,7 @@ async function importJson(file) {
     const c = CATEGORY_BY_ID[id];
     const incoming = parsed.pedidos[id];
     if (mode === 'replace' || !state.drafts[id].items.length) {
-      const fresh = store.newDraft(c);
+      const fresh = store.newDraft();
       fresh.items = incoming.items;
       fresh.observacao = incoming.observacao || '';
       state.drafts[id] = fresh;
@@ -948,9 +1092,16 @@ async function importJson(file) {
   }
 
   if (parsed.configuracoes) {
-    if (!state.settings.unidade && parsed.configuracoes.unidade) state.settings.unidade = parsed.configuracoes.unidade;
-    if (!state.settings.responsavel && parsed.configuracoes.responsavel) state.settings.responsavel = parsed.configuracoes.responsavel;
+    if (!state.settings.unidade && parsed.configuracoes.unidade) {
+      state.settings.unidade = parsed.configuracoes.unidade;
+      el.mUnidade.value = state.settings.unidade; // atualiza mesmo se o campo estiver com o cursor
+    }
+    if (!state.settings.responsavel && parsed.configuracoes.responsavel) {
+      state.settings.responsavel = parsed.configuracoes.responsavel;
+      el.mResponsavel.value = state.settings.responsavel;
+    }
     persistSettings();
+    showHomeErrors(missingHomeFields(), { focus: false });
   }
 
   if (!targets.includes(state.catId)) switchTab(targets[0]);
@@ -960,66 +1111,106 @@ async function importJson(file) {
 
 /* ---------- Menus ---------- */
 
-function switchTab(id) {
-  if (!CATEGORY_BY_ID[id] || id === state.catId) return;
-  saveFormState();
-  state.catId = id;
-  try {
-    localStorage.setItem('romaneio.v1.tab', id);
-  } catch {
-    /* ignora */
+const VIEWS = ['inicio', ...CATEGORIES.map((c) => c.id)];
+const viewFromHash = () => {
+  const h = decodeURIComponent(location.hash.slice(1));
+  return VIEWS.includes(h) ? h : 'inicio';
+};
+
+/** Mostra o menu inicial ou um dos 4 menus. */
+function setView(view) {
+  if (view !== 'inicio' && missingHomeFields().length) view = 'inicio';
+  const home = view === 'inicio';
+  if (!home && view !== state.catId) {
+    saveFormState();
+    state.catId = view;
+    try {
+      localStorage.setItem('romaneio.v1.tab', view);
+    } catch {
+      /* ignora */
+    }
+    restoreFormState();
   }
-  restoreFormState();
+  state.view = view;
+  el.home.hidden = !home;
+  el.menuView.hidden = home;
+  el.actionBar.hidden = home;
+  document.body.classList.toggle('view-home', home);
   renderAll();
+  window.scrollTo(0, 0);
 }
+
+/** Vai para uma tela e registra no histórico (o "voltar" do celular volta ao início). */
+function navigate(view) {
+  if (view !== 'inicio') {
+    const missing = missingHomeFields();
+    if (missing.length) {
+      if (state.view !== 'inicio') navigate('inicio');
+      showHomeErrors(missing);
+      return;
+    }
+  }
+  if (viewFromHash() === view && location.hash) setView(view);
+  else location.hash = view;
+}
+
+// compatibilidade: código que troca de menu diretamente
+const switchTab = (id) => navigate(id);
 
 /* ---------- Eventos ---------- */
 
 function bindEvents() {
   el.tabs.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-tab]');
-    if (btn) switchTab(btn.dataset.tab);
+    if (btn) navigate(btn.dataset.tab);
   });
   el.tabs.addEventListener('keydown', (e) => {
     if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
-    const i = CATEGORIES.findIndex((c) => c.id === state.catId);
-    const next = CATEGORIES[(i + (e.key === 'ArrowRight' ? 1 : CATEGORIES.length - 1)) % CATEGORIES.length];
-    switchTab(next.id);
-    el.tabs.querySelector(`[data-tab="${next.id}"]`)?.focus();
+    const i = VIEWS.indexOf(state.view);
+    const next = VIEWS[(i + (e.key === 'ArrowRight' ? 1 : VIEWS.length - 1)) % VIEWS.length];
+    navigate(next);
+    requestAnimationFrame(() => el.tabs.querySelector(`[data-tab="${next}"]`)?.focus());
   });
+  window.addEventListener('hashchange', () => setView(viewFromHash()));
+
+  // menu inicial
+  el.menuGrid.addEventListener('click', (e) => {
+    const tile = e.target.closest('[data-go]');
+    if (tile) navigate(tile.dataset.go);
+  });
+  $('#homeForm').addEventListener('submit', (e) => e.preventDefault());
+  $('#homeForm').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const order = [el.mUnidade, el.mResponsavel, el.mNumero];
+    const i = order.indexOf(e.target);
+    if (i >= 0 && i < order.length - 1) order[i + 1].focus();
+    else e.target.blur();
+  });
+  $('#btnNewOrder').addEventListener('click', startNewOrder);
 
   // dados do pedido
-  el.mUnidade.addEventListener('input', () => {
-    state.settings.unidade = el.mUnidade.value.trim();
-    persistSettings();
-    renderMeta();
-  });
-  el.mResponsavel.addEventListener('input', () => {
-    state.settings.responsavel = el.mResponsavel.value.trim();
-    persistSettings();
-    renderMeta();
-  });
-  el.mNumero.addEventListener('input', () => {
-    draft().numero = el.mNumero.value.trim();
-    persistDraft();
-    renderMeta();
-  });
-  el.mNumero.addEventListener('blur', () => {
-    if (!draft().numero) {
-      draft().numero = store.nextOrderNumber(cat());
-      persistDraft();
+  const homeField = (input, key) => {
+    input.addEventListener('input', () => {
+      state.settings[key] = input.value.trim();
+      persistSettings();
       renderMeta();
-    }
-  });
+      if (el.homeError.textContent) showHomeErrors(missingHomeFields().filter((m) => m.input !== input), { focus: false });
+      else input.removeAttribute('aria-invalid');
+    });
+  };
+  homeField(el.mUnidade, 'unidade');
+  homeField(el.mResponsavel, 'responsavel');
+  homeField(el.mNumero, 'numero');
   el.mDataHora.addEventListener('change', () => {
     const v = el.mDataHora.value;
-    draft().dataHora = v ? new Date(v).toISOString() : null;
-    persistDraft();
+    state.settings.dataHora = v ? new Date(v).toISOString() : null;
+    persistSettings();
     renderMeta();
   });
   el.mDataNow.addEventListener('click', () => {
-    draft().dataHora = null;
-    persistDraft();
+    state.settings.dataHora = null;
+    persistSettings();
     renderMeta();
   });
   el.mObs.addEventListener('input', () => {
@@ -1087,6 +1278,15 @@ function bindEvents() {
       updateAddPreview();
       return;
     }
+    if (e.target.closest('[data-newcase]')) {
+      startNewCase();
+      return;
+    }
+    const forget = e.target.closest('[data-forget]');
+    if (forget) {
+      forgetCustom(forget.dataset.forget);
+      return;
+    }
     const card = e.target.closest('[data-catalog]');
     if (card) {
       el.fProduto.value = card.dataset.catalog;
@@ -1139,6 +1339,7 @@ function bindEvents() {
   });
 
   for (const input of [el.inCamera, el.inFile]) {
+    input.addEventListener('cancel', () => { state.newCase = false; });
     input.addEventListener('change', () => {
       const file = input.files?.[0];
       if (file) attachImage(file, file.name);
@@ -1230,6 +1431,7 @@ function decorateStaticButtons() {
   label('[data-tool="import"]', 'upload', 'Importar');
   label('[data-tool="clear"]', 'eraser', 'Limpar pedido');
   label('#btnPdf', 'file', 'Gerar PDF');
+  label('#btnNewOrder', 'plus', 'Começar novo pedido');
   $$('.stepper .step[data-step="-1"]').forEach((b) => { b.innerHTML = icons.minus; });
   $$('.stepper .step[data-step="1"]').forEach((b) => { b.innerHTML = icons.plus; });
   document.body.classList.toggle('is-touch', isTouch);
@@ -1239,7 +1441,6 @@ function decorateStaticButtons() {
 async function init() {
   decorateStaticButtons();
   el.fKeep.checked = state.settings.manterProduto !== false;
-  if (!state.settings.unidade) el.metaCard.open = true;
   bindEvents();
   if (!store.onceDone('catalogo-v1')) {
     for (const c of CATEGORIES) {
@@ -1247,7 +1448,7 @@ async function init() {
     }
     store.markOnce('catalogo-v1');
   }
-  renderAll();
+  setView(viewFromHash());
 
   if (!(await images.isPersistent())) {
     el.banner.hidden = false;

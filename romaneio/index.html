@@ -14,56 +14,60 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
+    <a class="brand" href="#inicio" title="Ir para o início">
       <span class="brand-mark" aria-hidden="true"></span>
       <div>
         <h1>Romaneio de Reposição</h1>
         <p class="brand-sub" id="brandSub">Pedidos do quiosque em PDF</p>
       </div>
-    </div>
+    </a>
   </header>
 
   <nav class="tabs" id="tabs" role="tablist" aria-label="Menus de pedido"></nav>
 
   <p class="banner" id="storageBanner" hidden></p>
 
-  <main class="layout">
-    <div class="col col-form">
-      <!-- Cabeçalho do romaneio -->
-      <details class="card meta-card" id="metaCard">
-        <summary>
-          <span class="meta-title">Dados do pedido</span>
-          <span class="meta-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
-          <span class="meta-summary" id="metaSummary"></span>
-        </summary>
-        <div class="meta-grid">
-          <div class="field">
-            <label for="mUnidade">Quiosque / unidade</label>
-            <input id="mUnidade" placeholder="Ex.: Shopping Ibirapuera" autocomplete="organization">
-            <p class="hint">Sai no título: "Pedido Shopping Ibirapuera". Vale para os 4 menus.</p>
-          </div>
-          <div class="field">
-            <label for="mResponsavel">Responsável</label>
-            <input id="mResponsavel" placeholder="Ex.: Christian" autocomplete="name">
-          </div>
-          <div class="field">
-            <label for="mNumero">Nº do pedido</label>
-            <input id="mNumero" placeholder="Ex.: PEL-20261219-01" spellcheck="false">
-          </div>
-          <div class="field">
-            <label for="mDataHora">Data / hora <span class="opt" id="mDataAuto">(automática)</span></label>
-            <div class="inline">
-              <input id="mDataHora" type="datetime-local">
-              <button type="button" class="btn btn-sm btn-ghost" id="mDataNow" title="Usar a hora em que o PDF for gerado">Agora</button>
-            </div>
-          </div>
-          <div class="field span-2">
-            <label for="mObs">Observações do pedido <span class="opt">(opcional)</span></label>
-            <input id="mObs" maxlength="200" placeholder="Ex.: Enviar até sexta. Prioridade: películas IP 17 PM.">
+  <!-- Menu inicial: dados do pedido (uma vez) + escolha do menu -->
+  <section class="home" id="home" aria-labelledby="homeTitle" hidden>
+    <div class="card home-card">
+      <h2 id="homeTitle">Dados do pedido</h2>
+      <p class="home-lead">Preencha uma vez só: vale para os 4 menus e sai no cabeçalho de todos os PDFs.</p>
+      <form class="meta-grid" id="homeForm" novalidate autocomplete="on">
+        <div class="field span-2">
+          <label for="mUnidade">Quiosque / unidade</label>
+          <input id="mUnidade" name="unidade" placeholder="Ex.: Shopping Ibirapuera" autocomplete="organization" required enterkeyhint="next">
+          <p class="hint">Sai no título do PDF: "Pedido Shopping Ibirapuera".</p>
+        </div>
+        <div class="field">
+          <label for="mResponsavel">Responsável</label>
+          <input id="mResponsavel" name="responsavel" placeholder="Ex.: Christian" autocomplete="name" required enterkeyhint="next">
+        </div>
+        <div class="field">
+          <label for="mNumero">Nº do pedido</label>
+          <input id="mNumero" name="numero" placeholder="Ex.: PED-20261219-01" spellcheck="false" required enterkeyhint="done">
+        </div>
+        <div class="field span-2">
+          <label for="mDataHora">Data / hora <span class="opt" id="mDataAuto">(automática)</span></label>
+          <div class="inline">
+            <input id="mDataHora" type="datetime-local">
+            <button type="button" class="btn btn-sm btn-ghost" id="mDataNow" title="Usar a hora em que o PDF for gerado">Agora</button>
           </div>
         </div>
-      </details>
+      </form>
+      <p class="form-error" id="homeError" role="alert"></p>
+    </div>
 
+    <h2 class="home-sub">Escolha o menu</h2>
+    <div class="menu-grid" id="menuGrid"></div>
+
+    <div class="home-tools">
+      <button type="button" class="btn btn-ghost" id="btnNewOrder"></button>
+      <p class="hint">Gera um número novo e limpa os itens dos 4 menus. Unidade, responsável, catálogo e fotos continuam.</p>
+    </div>
+  </section>
+
+  <main class="layout" id="menuView">
+    <div class="col col-form">
       <!-- Adicionar item -->
       <section class="card add-card" id="addCard" aria-labelledby="addTitle">
         <div class="card-head">
@@ -156,13 +160,17 @@
             <button type="button" class="btn btn-sm btn-ghost btn-danger-text" data-tool="clear"></button>
           </div>
         </div>
+        <div class="field obs-field">
+          <label for="mObs">Observação no PDF de <span id="obsCat"></span> <span class="opt">(opcional)</span></label>
+          <input id="mObs" maxlength="200" placeholder="Ex.: Enviar até sexta. Prioridade: IP 17 PM.">
+        </div>
         <div id="itemList" class="item-list"></div>
       </section>
       <p class="app-foot" id="appFoot"></p>
     </div>
   </main>
 
-  <div class="actionbar">
+  <div class="actionbar" id="actionBar">
     <button type="button" class="totals" id="totals" aria-live="polite" title="Ver itens do pedido"></button>
     <button type="button" class="btn btn-primary btn-lg" id="btnPdf"></button>
   </div>

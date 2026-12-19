@@ -2,7 +2,7 @@
 
 App web para montar os **pedidos de reposição do quiosque** e gerar um **romaneio em PDF** pronto para conferência, direto no navegador (computador ou celular). Não precisa de servidor, de login nem de banco de dados pago.
 
-**4 menus independentes**, cada um com o seu rascunho e o seu PDF:
+Abre num **menu inicial**: você preenche quiosque/unidade, responsável e nº do pedido **uma vez só**, e escolhe um dos **4 menus**, cada um com o seu rascunho e o seu PDF:
 
 | Menu | Exemplo de linha | PDF gerado |
 |---|---|---|
@@ -19,6 +19,13 @@ App web para montar os **pedidos de reposição do quiosque** e gerar um **roman
 
 ## Funcionalidades
 
+**Menu inicial**
+- Quiosque/unidade, responsável, nº do pedido e data/hora preenchidos uma vez, valendo para os 4 menus e para todos os PDFs. O nº do pedido é sugerido (`PED-AAAAMMDD-01`) e pode ser trocado.
+- Os menus só abrem depois que esses dados estão preenchidos.
+- Botões grandes para os 4 menus, com a contagem de itens de cada um.
+- **Começar novo pedido**: gera um número novo e limpa os 4 menus, com opção de desfazer.
+- O botão **voltar** do celular volta dos menus para o início.
+
 **Preenchimento rápido e sem erro**
 - Caixa de **exemplo** em cada menu, mostrando o padrão certo. Cada campo também tem um exemplo no placeholder e uma dica embaixo.
 - **Vários modelos ou cores de uma vez**: `IP 16, IP 16 PRO` ou `Preto, Azul` cria uma linha para cada, com a quantidade de cada uma ("1 de cada").
@@ -29,6 +36,7 @@ App web para montar os **pedidos de reposição do quiosque** e gerar um **roman
 
 **Fotos**
 - **Catálogo de capas embutido**: 16 linhas de capa já com foto. No menu Capas, toque na foto da capa para preencher o nome e a foto. Digitar o nome também puxa a foto sozinho.
+- **Capa nova pela câmera**: o primeiro cartão do catálogo ("Capa nova") abre a câmera. Tire a foto, escreva o nome e adicione: a capa passa a aparecer no catálogo com a sua foto, com um × para tirá-la de lá.
 - **Foto lembrada por produto**: a foto que você usa num produto (em qualquer menu) volta sozinha na próxima vez que digitar o mesmo nome. Assim você só tira a foto uma vez.
 - Itens antigos ou importados sem foto ganham a foto do catálogo automaticamente.
 - Câmera (no celular), galeria/arquivo, **Ctrl+V** ou botão **Colar**, arrastar e soltar, e uma **biblioteca** com o catálogo e as fotos já usadas.
@@ -53,8 +61,8 @@ App web para montar os **pedidos de reposição do quiosque** e gerar um **roman
 
 ## Como usar
 
-1. Abra **Dados do pedido** e preencha a unidade (ex.: *Shopping Ibirapuera*) e o responsável. Isso fica salvo e vale para os 4 menus.
-2. Escolha o menu (Escritório, Acessórios, Capas ou Películas).
+1. No **menu inicial**, preencha a unidade (ex.: *Shopping Ibirapuera*), o responsável e o nº do pedido. Isso fica salvo e vale para os 4 menus.
+2. Toque no menu (Escritório, Acessórios, Capas ou Películas).
 3. Preencha o produto, o modelo, a variação e a quantidade. A foto é opcional. Toque em **Adicionar**.
 4. Confira a lista à direita (ou abaixo, no celular). Ajuste as quantidades com − / +.
 5. Toque em **Gerar PDF** e depois em **Baixar** ou **Compartilhar**.
@@ -184,10 +192,10 @@ Quase tudo fica em **`js/config.js`**:
 - os rótulos e placeholders de cada campo (`fields`);
 - as linhas da caixa de exemplo (`examples`) e a dica abaixo dela (`exampleNote`);
 - as sugestões de produto, modelo e cor (`suggestions`) e a lista de modelos de aparelho (`MODELOS_APARELHO`);
-- a cor de cada menu (`color`) e o prefixo do número do pedido (`prefix`: ESC, ACE, CAP, PEL);
+- a cor de cada menu (`color`);
 - os chips tocáveis embaixo dos campos (`chips`).
 
-Para adicionar um 5º menu, copie um bloco de `CATEGORIES` e mude o `id`, o `label`, o `prefix` e a cor.
+Para adicionar um 5º menu, copie um bloco de `CATEGORIES` e mude o `id`, o `label` e a cor.
 
 ---
 
@@ -222,7 +230,7 @@ Mesmo sem mexer no catálogo, o app lembra a última foto que você usou em cada
   "exportadoEm": "2026-12-19T13:15:00.000Z",
   "pedidos": {
     "peliculas": {
-      "numero": "PEL-20261219-01",
+      "numero": "PED-20261219-01",
       "observacao": "",
       "items": [
         { "produto": "Cerâmica HD", "tipo": "IP 17 PM", "variacao": "", "qtd": 3, "obs": "", "imageId": null }
@@ -233,7 +241,7 @@ Mesmo sem mexer no catálogo, o app lembra a última foto que você usou em cada
 }
 ```
 
-- `pedidos` pode ter 1 menu (exportação de um menu) ou os 4 (backup). O backup também traz `configuracoes` (unidade e responsável).
+- `pedidos` pode ter 1 menu (exportação de um menu) ou os 4 (backup). O backup também traz `configuracoes` (unidade e responsável), que só são usadas se o aparelho ainda não tiver esses dados.
 - `imagens` é opcional. Sem ele, os itens entram sem foto.
 - Também é aceita uma lista simples `[{ "produto": "...", "tipo": "...", "qtd": 1 }]`, que entra no menu aberto.
 - Ao importar num menu que já tem itens, você escolhe entre **Substituir** e **Somar aos itens atuais**. Os itens repetidos têm as quantidades somadas.

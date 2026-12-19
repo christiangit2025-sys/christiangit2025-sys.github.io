@@ -41,7 +41,19 @@ export const uid = () =>
 /* ---------- Configurações gerais (valem para os 4 menus) ---------- */
 
 export function loadSettings() {
-  return { unidade: '', responsavel: '', manterProduto: true, ...read('settings', {}) };
+  const settings = {
+    unidade: '',
+    responsavel: '',
+    numero: '', // nº do pedido: um só para os 4 menus
+    dataHora: null, // null = data/hora do momento em que o PDF é gerado
+    manterProduto: true,
+    ...read('settings', {}),
+  };
+  if (!settings.numero) {
+    settings.numero = nextOrderNumber();
+    write('settings', settings);
+  }
+  return settings;
 }
 
 export function saveSettings(settings) {
@@ -53,10 +65,10 @@ export function saveSettings(settings) {
 const ymd = (d = new Date()) =>
   `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
 
-/** Ex.: PEL-20261219-01 (sequencial por menu e por dia). */
-export function nextOrderNumber(cat) {
+/** Ex.: PED-20261219-01 (sequencial por dia). */
+export function nextOrderNumber(prefix = 'PED') {
   const counters = read('counters', {});
-  const key = `${cat.prefix}-${ymd()}`;
+  const key = `${prefix}-${ymd()}`;
   counters[key] = (counters[key] ?? 0) + 1;
   // guarda só os últimos 60 contadores
   const trimmed = Object.fromEntries(Object.entries(counters).slice(-60));
@@ -66,10 +78,8 @@ export function nextOrderNumber(cat) {
 
 /* ---------- Rascunho de cada menu ---------- */
 
-export function newDraft(cat) {
+export function newDraft() {
   return {
-    numero: nextOrderNumber(cat),
-    dataHora: null, // null = usa a data/hora do momento em que o PDF é gerado
     observacao: '',
     items: [],
     createdAt: Date.now(),
@@ -101,7 +111,7 @@ export function loadDraft(cat) {
       items: saved.items.map(sanitizeItem).filter(Boolean),
     };
   }
-  const fresh = newDraft(cat);
+  const fresh = newDraft();
   saveDraft(cat, fresh);
   return fresh;
 }
@@ -161,28 +171,49 @@ export function canonicalFor(cat, field, value, draftItems = []) {
 
 /* ---------- Última foto usada em cada produto ---------- */
 // Assim a foto só precisa ser tirada uma vez: na próxima, ela entra sozinha.
+// Formato: { [chave do produto]: { id, nome } } (versões antigas guardavam só o id).
 
 const PHOTO_LIMIT = 300;
 
+const photoMap = (cat) => {
+  const raw = read(`photos.${cat.id}`, {});
+  return Object.fromEntries(
+    Object.entries(raw).map(([k, v]) => [k, typeof v === 'string' ? { id: v, nome: '' } : v])
+  );
+};
+
 export function photoFor(cat, produto) {
   const key = foldKey(produto);
-  return key ? read(`photos.${cat.id}`, {})[key] ?? null : null;
+  return key ? photoMap(cat)[key]?.id ?? null : null;
 }
 
 export function rememberPhoto(cat, produto, imageId) {
   const key = foldKey(produto);
   if (!key || !imageId) return;
-  const map = read(`photos.${cat.id}`, {});
+  const map = photoMap(cat);
   delete map[key]; // reinsere no fim (mais recente)
-  map[key] = imageId;
-  const entries = Object.entries(map).slice(-PHOTO_LIMIT);
-  write(`photos.${cat.id}`, Object.fromEntries(entries));
+  map[key] = { id: imageId, nome: String(produto).trim() };
+  write(`photos.${cat.id}`, Object.fromEntries(Object.entries(map).slice(-PHOTO_LIMIT)));
+}
+
+export function forgetPhoto(cat, produto) {
+  const map = photoMap(cat);
+  const key = foldKey(produto);
+  const removed = map[key] ?? null;
+  delete map[key];
+  write(`photos.${cat.id}`, map);
+  return removed;
+}
+
+/** Produtos com foto sua (mais recentes primeiro): viram cartões no catálogo. */
+export function photoEntries(cat) {
+  return Object.values(photoMap(cat)).filter((e) => e.nome && e.id).reverse();
 }
 
 /** Todas as fotos lembradas (para a limpeza da biblioteca não apagar). */
 export function rememberedPhotoIds() {
   const ids = new Set();
-  for (const c of CATEGORIES) for (const id of Object.values(read(`photos.${c.id}`, {}))) ids.add(id);
+  for (const c of CATEGORIES) for (const e of Object.values(photoMap(c))) if (e.id) ids.add(e.id);
   return ids;
 }
 

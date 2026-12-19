@@ -8,7 +8,7 @@
  *   "exportadoEm": "2026-12-19T13:15:00.000Z",
  *   "configuracoes": { "unidade": "...", "responsavel": "..." },   // só no backup completo
  *   "pedidos": {
- *     "peliculas": { "numero": "PEL-20261219-01", "observacao": "", "items": [
+ *     "peliculas": { "numero": "PED-20261219-01", "observacao": "", "items": [
  *       { "produto": "Cerâmica HD", "tipo": "IP 17 PM", "variacao": "", "qtd": 3, "obs": "", "imageId": null }
  *     ] }
  *   },

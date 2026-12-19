@@ -420,7 +420,7 @@ export async function buildRomaneio({ cat, draft, settings, now = new Date() }) 
     cat,
     accent: hexToRgb(cat.color),
     title: unidade ? `Pedido ${unidade}` : 'Pedido de reposição',
-    numero: draft.numero,
+    numero: draft.numero || '-',
     dateStr: formatDateTime(date),
     responsavel: (settings.responsavel || '').trim(),
     observacao: (draft.observacao || '').trim(),
@@ -531,7 +531,7 @@ export async function buildRomaneio({ cat, draft, settings, now = new Date() }) 
   });
 
   doc.setProperties({
-    title: `Romaneio ${cat.label} ${draft.numero}`,
+    title: `Romaneio ${cat.label} ${draft.numero || ''}`.trim(),
     subject: 'Pedido de reposição',
     creator: 'Romaneio de Reposição',
   });
