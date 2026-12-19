@@ -5,7 +5,7 @@
  *
  * Ao publicar uma mudança, aumente CACHE_VERSION para forçar a troca do cache.
  */
-const CACHE_VERSION = 'romaneio-v1.0.0';
+const CACHE_VERSION = 'romaneio-v1.1.0';
 
 const ASSETS = [
   './',
@@ -24,6 +24,23 @@ const ASSETS = [
   'assets/icon.svg',
   'assets/icon-192.png',
   'assets/icon-512.png',
+  // catálogo de fotos (funciona sem internet)
+  'catalogo/capas/bumper-glitter.jpg',
+  'catalogo/capas/capa-com-furo-para-alca-original.jpg',
+  'catalogo/capas/capa-de-vidro.jpg',
+  'catalogo/capas/capa-fininha.jpg',
+  'catalogo/capas/capa-texturizada-com-suporte.jpg',
+  'catalogo/capas/capa-texturizada.jpg',
+  'catalogo/capas/courino.jpg',
+  'catalogo/capas/emborrachada.jpg',
+  'catalogo/capas/evoclear-magsafe.jpg',
+  'catalogo/capas/evoclear.jpg',
+  'catalogo/capas/mag-ret.jpg',
+  'catalogo/capas/nova-evoclear-com-cor-e-suporte-magsafe.jpg',
+  'catalogo/capas/nova-evoclear-com-cor-na-borda.jpg',
+  'catalogo/capas/original-silicone.jpg',
+  'catalogo/capas/space-color.jpg',
+  'catalogo/capas/viptop.jpg',
 ];
 
 self.addEventListener('install', (event) => {

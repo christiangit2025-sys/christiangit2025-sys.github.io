@@ -16,7 +16,7 @@
  * }
  */
 import { CATEGORY_BY_ID } from './config.js';
-import { getImage, saveImageFromDataUrl } from './images.js';
+import { getImage, isCatalogId, saveImageFromDataUrl } from './images.js';
 import { sanitizeItem, uid } from './store.js';
 
 export const APP_ID = 'romaneio-reposicao';
@@ -40,7 +40,8 @@ export async function buildExport({ catIds, drafts, settings, includeImages }) {
     };
     if (includeImages) {
       for (const item of draft.items) {
-        if (item.imageId && !imagens[item.imageId]) {
+        // as fotos do catálogo já vêm com o app: só o id vai no arquivo
+        if (item.imageId && !isCatalogId(item.imageId) && !imagens[item.imageId]) {
           const rec = await getImage(item.imageId);
           if (rec) imagens[item.imageId] = rec.dataUrl;
         }

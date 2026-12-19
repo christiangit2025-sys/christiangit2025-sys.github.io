@@ -158,3 +158,34 @@ export function suggestionsFor(cat, field, draftItems = []) {
 export function canonicalFor(cat, field, value, draftItems = []) {
   return canonical(value, suggestionsFor(cat, field, draftItems));
 }
+
+/* ---------- Última foto usada em cada produto ---------- */
+// Assim a foto só precisa ser tirada uma vez: na próxima, ela entra sozinha.
+
+const PHOTO_LIMIT = 300;
+
+export function photoFor(cat, produto) {
+  const key = foldKey(produto);
+  return key ? read(`photos.${cat.id}`, {})[key] ?? null : null;
+}
+
+export function rememberPhoto(cat, produto, imageId) {
+  const key = foldKey(produto);
+  if (!key || !imageId) return;
+  const map = read(`photos.${cat.id}`, {});
+  delete map[key]; // reinsere no fim (mais recente)
+  map[key] = imageId;
+  const entries = Object.entries(map).slice(-PHOTO_LIMIT);
+  write(`photos.${cat.id}`, Object.fromEntries(entries));
+}
+
+/** Todas as fotos lembradas (para a limpeza da biblioteca não apagar). */
+export function rememberedPhotoIds() {
+  const ids = new Set();
+  for (const c of CATEGORIES) for (const id of Object.values(read(`photos.${c.id}`, {}))) ids.add(id);
+  return ids;
+}
+
+/** Marca de "já feito uma vez" (ex.: completar fotos do catálogo nos itens antigos). */
+export const onceDone = (name) => Boolean(read(`once.${name}`, false));
+export const markOnce = (name) => write(`once.${name}`, true);

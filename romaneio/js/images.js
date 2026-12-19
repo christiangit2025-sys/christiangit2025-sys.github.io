@@ -64,16 +64,62 @@ export async function putImage(record) {
   return record;
 }
 
+/* ---------- Catálogo (fotos que vêm junto com o app) ---------- */
+
+const catalogUrls = new Map(); // id -> caminho do arquivo
+const catalogLoading = new Map(); // id -> Promise, para não baixar a mesma foto duas vezes
+
+export const isCatalogId = (id) => typeof id === 'string' && id.startsWith('cat-');
+
+/** entries: [{ id, url }] */
+export function registerCatalog(entries) {
+  for (const { id, url } of entries) catalogUrls.set(id, url);
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function loadCatalogImage(id) {
+  const url = catalogUrls.get(id);
+  if (!url) return null;
+  if (!catalogLoading.has(id)) {
+    catalogLoading.set(id, (async () => {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) return null;
+        const dataUrl = await blobToDataUrl(await res.blob());
+        const img = await loadDataUrl(dataUrl);
+        // guarda no IndexedDB: depois disso a foto abre mesmo sem internet
+        return putImage({ id, dataUrl, w: img.naturalWidth, h: img.naturalHeight, name: 'catálogo', createdAt: 0 });
+      } catch {
+        return null;
+      } finally {
+        catalogLoading.delete(id);
+      }
+    })());
+  }
+  return catalogLoading.get(id);
+}
+
 export async function getImage(id) {
   if (!id) return null;
   if (memory.has(id)) return memory.get(id);
   try {
     const rec = await run('readonly', (s) => s.get(id));
-    if (rec) memory.set(id, rec);
-    return rec ?? null;
+    if (rec) {
+      memory.set(id, rec);
+      return rec;
+    }
   } catch {
-    return null;
+    /* segue para o catálogo */
   }
+  return isCatalogId(id) ? loadCatalogImage(id) : null;
 }
 
 export async function listImages(limit = 48) {
@@ -85,7 +131,10 @@ export async function listImages(limit = 48) {
   }
   const byId = new Map(all.map((r) => [r.id, r]));
   for (const r of memory.values()) byId.set(r.id, r);
-  return [...byId.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, limit);
+  return [...byId.values()]
+    .filter((r) => !isCatalogId(r.id))
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, limit);
 }
 
 async function deleteImage(id) {

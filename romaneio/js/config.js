@@ -3,7 +3,7 @@
  * Para mudar rótulos, exemplos ou sugestões, edite só este arquivo.
  */
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';
 
 /** Modelos de aparelho mais pedidos (usados em Capas e Películas). */
 export const MODELOS_APARELHO = [
@@ -21,6 +21,7 @@ const CORES = [
 export const CATEGORIES = [
   {
     id: 'escritorio',
+    catalog: [], // fotos embutidas no app (ver Capas)
     label: 'Escritório',
     pdfTitle: 'ESCRITÓRIO',
     prefix: 'ESC',
@@ -61,6 +62,7 @@ export const CATEGORIES = [
   },
   {
     id: 'acessorios',
+    catalog: [], // fotos embutidas no app (ver Capas)
     label: 'Acessórios',
     pdfTitle: 'ACESSÓRIOS',
     prefix: 'ACE',
@@ -108,6 +110,29 @@ export const CATEGORIES = [
   },
   {
     id: 'capas',
+    /*
+     * Catálogo de fotos: aparece como uma faixa tocável no formulário e a foto
+     * entra sozinha quando o nome digitado bate com "produto".
+     * Para incluir uma capa: coloque a foto em catalogo/capas/ e adicione uma linha aqui.
+     */
+    catalog: [
+      { produto: 'Evoclear', foto: 'catalogo/capas/evoclear.jpg' },
+      { produto: 'Evoclear MagSafe', foto: 'catalogo/capas/evoclear-magsafe.jpg' },
+      { produto: 'Capa fininha', foto: 'catalogo/capas/capa-fininha.jpg' },
+      { produto: 'Nova Evoclear com cor e suporte MagSafe', foto: 'catalogo/capas/nova-evoclear-com-cor-e-suporte-magsafe.jpg' },
+      { produto: 'Nova Evoclear com cor na borda', foto: 'catalogo/capas/nova-evoclear-com-cor-na-borda.jpg' },
+      { produto: 'Capa texturizada', foto: 'catalogo/capas/capa-texturizada.jpg' },
+      { produto: 'Capa texturizada com suporte', foto: 'catalogo/capas/capa-texturizada-com-suporte.jpg' },
+      { produto: 'Capa com furo para alça original', foto: 'catalogo/capas/capa-com-furo-para-alca-original.jpg' },
+      { produto: 'Capa de vidro', foto: 'catalogo/capas/capa-de-vidro.jpg' },
+      { produto: 'Mag Ret', foto: 'catalogo/capas/mag-ret.jpg' },
+      { produto: 'Space Color', foto: 'catalogo/capas/space-color.jpg' },
+      { produto: 'Original Silicone', foto: 'catalogo/capas/original-silicone.jpg' },
+      { produto: 'VipTop', foto: 'catalogo/capas/viptop.jpg' },
+      { produto: 'Courino', foto: 'catalogo/capas/courino.jpg' },
+      { produto: 'Emborrachada', foto: 'catalogo/capas/emborrachada.jpg' },
+      { produto: 'Bumper glitter', foto: 'catalogo/capas/bumper-glitter.jpg' },
+    ],
     label: 'Capas',
     pdfTitle: 'CAPAS',
     prefix: 'CAP',
@@ -151,6 +176,7 @@ export const CATEGORIES = [
   },
   {
     id: 'peliculas',
+    catalog: [], // fotos embutidas no app (ver Capas)
     label: 'Películas',
     pdfTitle: 'PELÍCULAS',
     prefix: 'PEL',
@@ -191,3 +217,7 @@ export const CATEGORIES = [
 ];
 
 export const CATEGORY_BY_ID = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
+
+/** Id fixo de uma foto do catálogo: "cat-capas-evoclear-magsafe". */
+export const catalogImageId = (cat, entry) =>
+  `cat-${cat.id}-${entry.foto.split('/').pop().replace(/\.[a-z0-9]+$/i, '')}`;

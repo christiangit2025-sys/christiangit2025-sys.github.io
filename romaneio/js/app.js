@@ -2,7 +2,7 @@
  * Romaneio de Reposição — controlador principal.
  * Liga o formulário, a lista de itens, os 4 menus e a geração do PDF.
  */
-import { APP_VERSION, CATEGORIES, CATEGORY_BY_ID } from './config.js';
+import { APP_VERSION, CATEGORIES, CATEGORY_BY_ID, catalogImageId } from './config.js';
 import * as store from './store.js';
 import * as images from './images.js';
 import { buildRomaneio, groupItems } from './pdf.js';
@@ -29,6 +29,8 @@ const state = {
   forms: {}, // formulário em andamento de cada menu (só na memória)
   editingId: null,
   formImageId: null,
+  formImageAuto: null, // 'catalogo' | 'lembrada' quando a foto entrou sozinha; null quando foi escolhida à mão
+  photoOptOut: null, // produto em que a pessoa tirou a foto automática (não colocar de novo)
   thumbs: new Map(), // imageId -> dataUrl (miniaturas da lista)
   busy: false,
 };
@@ -103,6 +105,60 @@ function referencedImageIds() {
   for (const d of Object.values(state.drafts)) for (const it of d.items) if (it.imageId) ids.add(it.imageId);
   if (state.formImageId) ids.add(state.formImageId);
   return ids;
+}
+
+/** Fotos que a limpeza da biblioteca não pode apagar. */
+function keepIds() {
+  const ids = referencedImageIds();
+  for (const id of store.rememberedPhotoIds()) ids.add(id);
+  return ids;
+}
+
+/* ---------- Catálogo de fotos e foto automática ---------- */
+
+const catalogOf = (c = cat()) => c.catalog.map((e) => ({ ...e, id: catalogImageId(c, e) }));
+
+images.registerCatalog(CATEGORIES.flatMap((c) => catalogOf(c).map((e) => ({ id: e.id, url: e.foto }))));
+
+function catalogEntryFor(produto, c = cat()) {
+  const key = foldKey(produto);
+  return key ? catalogOf(c).find((e) => foldKey(e.produto) === key) ?? null : null;
+}
+
+/** Foto sugerida para um produto: a última que você usou nele, senão a do catálogo. */
+function suggestedPhoto(produto, c = cat()) {
+  const remembered = store.photoFor(c, produto);
+  if (remembered) return { id: remembered, source: 'lembrada' };
+  const entry = catalogEntryFor(produto, c);
+  return entry ? { id: entry.id, source: 'catalogo' } : null;
+}
+
+/** Coloca a foto sozinha quando o nome do produto é reconhecido. */
+function autoPhoto() {
+  const produto = el.fProduto.value;
+  if (state.formImageId && !state.formImageAuto) return; // foto escolhida à mão: não troca
+  if (state.photoOptOut && foldKey(produto) === state.photoOptOut) return;
+  const suggestion = suggestedPhoto(produto);
+  const next = suggestion?.id ?? null;
+  if (next === state.formImageId) return;
+  state.formImageId = next;
+  state.formImageAuto = suggestion?.source ?? null;
+  renderImagePreview();
+  ensureThumbs();
+}
+
+/** Completa a foto dos itens que não têm (catálogo ou última foto usada). */
+function fillMissingPhotos(items, c) {
+  let changed = 0;
+  for (const item of items) {
+    if (item.imageId) continue;
+    const suggestion = suggestedPhoto(item.produto, c);
+    if (suggestion) {
+      item.imageId = suggestion.id;
+      changed += 1;
+    }
+  }
+  return changed;
 }
 
 /** Normaliza cada parte de um campo conforme a categoria. */
@@ -242,10 +298,30 @@ function renderChips() {
 function renderImagePreview() {
   const id = state.formImageId;
   const url = id ? state.thumbs.get(id) : null;
+  const sources = { catalogo: `Foto do catálogo de ${cat().label}`, lembrada: 'Última foto usada neste produto' };
+  $('#imageSource').textContent = (id && sources[state.formImageAuto]) || '';
   el.imageZone.classList.toggle('has-image', Boolean(url));
   el.imagePreview.innerHTML = url
     ? `<img src="${url}" alt="Prévia da foto do item"><button type="button" class="icon-btn remove-img" data-img="remove" aria-label="Remover foto">${icons.x}</button>`
     : `<div class="image-empty">${icons.image}<span>Sem foto</span></div>`;
+}
+
+function renderCatalogStrip() {
+  const entries = catalogOf();
+  const box = $('#catalogStrip');
+  $('#catalogCaption').hidden = !entries.length;
+  box.hidden = !entries.length;
+  const current = foldKey(el.fProduto.value);
+  box.innerHTML = entries.map((e) => `
+    <button type="button" class="cat-card" data-catalog="${esc(e.produto)}" aria-pressed="${foldKey(e.produto) === current}">
+      <img src="${esc(e.foto)}" alt="" loading="lazy" decoding="async">
+      <span>${esc(e.produto)}</span>
+    </button>`).join('');
+}
+
+function updateCatalogPressed() {
+  const current = foldKey(el.fProduto.value);
+  $$('#catalogStrip [data-catalog]').forEach((b) => b.setAttribute('aria-pressed', String(foldKey(b.dataset.catalog) === current)));
 }
 
 function updateAddPreview() {
@@ -275,6 +351,8 @@ function saveFormState() {
     qtd: el.fQtd.value,
     obs: el.fObs.value,
     imageId: state.formImageId,
+    imageAuto: state.formImageAuto,
+    photoOptOut: state.photoOptOut,
     editingId: state.editingId,
   };
 }
@@ -287,6 +365,8 @@ function restoreFormState() {
   el.fQtd.value = f.qtd ?? '1';
   el.fObs.value = f.obs ?? '';
   state.formImageId = f.imageId ?? null;
+  state.formImageAuto = f.imageAuto ?? null;
+  state.photoOptOut = f.photoOptOut ?? null;
   state.editingId = f.editingId && draft().items.some((i) => i.id === f.editingId) ? f.editingId : null;
   setFormError([]);
   setEditingUi();
@@ -296,6 +376,8 @@ function resetForm({ keepProduct }) {
   if (!keepProduct) {
     el.fProduto.value = '';
     state.formImageId = null;
+    state.formImageAuto = null;
+    state.photoOptOut = null;
   }
   el.fTipo.value = '';
   el.fVariacao.value = '';
@@ -306,6 +388,7 @@ function resetForm({ keepProduct }) {
   setEditingUi();
   renderImagePreview();
   renderChips();
+  updateCatalogPressed();
   updateAddPreview();
 }
 
@@ -399,6 +482,7 @@ function renderAll() {
   renderMeta();
   renderExample();
   renderFormLabels();
+  renderCatalogStrip();
   renderDatalists();
   renderChips();
   renderImagePreview();
@@ -457,6 +541,7 @@ async function submitForm() {
       return;
     }
     Object.assign(item, next);
+    if (next.imageId) store.rememberPhoto(c, next.produto, next.imageId);
     persistDraft();
     store.rememberValues(c, { produto: [next.produto], tipo: [next.tipo], variacao: [next.variacao] });
     resetForm({ keepProduct: el.fKeep.checked });
@@ -489,6 +574,7 @@ async function submitForm() {
 
   const created = fresh.map((row) => ({ ...row, id: store.uid(), createdAt: Date.now() }));
   d.items.push(...created);
+  if (rows[0].imageId) store.rememberPhoto(c, rows[0].produto, rows[0].imageId);
   persistDraft();
   store.rememberValues(c, {
     produto: [rows[0].produto],
@@ -498,6 +584,8 @@ async function submitForm() {
 
   const touched = [...created.map((i) => i.id), ...dups.map((x) => x.twin.id)];
   const keep = el.fKeep.checked;
+  // a foto mantida agora é a "lembrada" deste produto: troca sozinha se o produto mudar
+  if (keep && state.formImageId && !state.formImageAuto) state.formImageAuto = 'lembrada';
   resetForm({ keepProduct: keep });
   renderItems();
   flashRows(touched);
@@ -517,6 +605,8 @@ function startEdit(id) {
   el.fQtd.value = item.qtd;
   el.fObs.value = item.obs;
   state.formImageId = item.imageId;
+  state.formImageAuto = null;
+  state.photoOptOut = null;
   setFormError([]);
   setEditingUi();
   renderImagePreview();
@@ -587,6 +677,9 @@ function addLike(id) {
   state.editingId = null;
   el.fProduto.value = item.produto;
   state.formImageId = item.imageId;
+  state.formImageAuto = null;
+  state.photoOptOut = null;
+  updateCatalogPressed();
   el.fTipo.value = '';
   el.fVariacao.value = '';
   el.fQtd.value = '1';
@@ -637,8 +730,9 @@ async function attachImage(blob, name) {
     const rec = await images.saveImageFromBlob(blob, { name });
     state.thumbs.set(rec.id, rec.dataUrl);
     state.formImageId = rec.id;
+    state.formImageAuto = null;
     renderImagePreview();
-    images.pruneLibrary(referencedImageIds());
+    images.pruneLibrary(keepIds());
   } catch (err) {
     toast(err.message || 'Não consegui usar essa imagem.', { variant: 'error', ms: 8000 });
   } finally {
@@ -667,23 +761,38 @@ async function pasteFromClipboard() {
 }
 
 async function openLibrary() {
+  const catalog = catalogOf();
   const list = await images.listImages(48);
-  if (!list.length) {
+  if (!list.length && !catalog.length) {
     toast('A biblioteca está vazia. As fotos que você usar ficam guardadas aqui.');
     return;
   }
   const body = `
-    <p class="muted small">Fotos usadas antes neste aparelho. Toque para usar no item.</p>
-    <div class="library-grid">
-      ${list.map((r) => `<button type="button" class="library-item" data-pick="${r.id}"><img src="${r.dataUrl}" alt="" loading="lazy"></button>`).join('')}
-    </div>`;
+    ${catalog.length ? `
+      <h3 class="lib-title">Catálogo de ${esc(cat().label)}</h3>
+      <div class="library-grid">
+        ${catalog.map((e) => `<button type="button" class="library-item named" data-pick="${e.id}" data-prod="${esc(e.produto)}"><img src="${esc(e.foto)}" alt="" loading="lazy"><span>${esc(e.produto)}</span></button>`).join('')}
+      </div>` : ''}
+    ${list.length ? `
+      <h3 class="lib-title">Fotos que você já usou neste aparelho</h3>
+      <div class="library-grid">
+        ${list.map((r) => `<button type="button" class="library-item" data-pick="${r.id}"><img src="${r.dataUrl}" alt="" loading="lazy"></button>`).join('')}
+      </div>` : '<p class="muted small">As fotos que você tirar também ficam guardadas aqui.</p>'}`;
   const pending = ask({ title: 'Biblioteca de fotos', body, buttons: [], dismissLabel: 'Fechar', wide: true });
   $('#dlg').querySelectorAll('[data-pick]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const rec = list.find((r) => r.id === btn.dataset.pick);
-      state.thumbs.set(rec.id, rec.dataUrl);
-      state.formImageId = rec.id;
+      const id = btn.dataset.pick;
+      const rec = list.find((r) => r.id === id);
+      if (rec) state.thumbs.set(rec.id, rec.dataUrl);
+      if (btn.dataset.prod && !clean(el.fProduto.value)) {
+        el.fProduto.value = btn.dataset.prod;
+        updateCatalogPressed();
+        updateAddPreview();
+      }
+      state.formImageId = id;
+      state.formImageAuto = null;
       renderImagePreview();
+      ensureThumbs();
       $('#dlg [data-dismiss]').click();
     });
   });
@@ -812,6 +921,7 @@ async function importJson(file) {
   }
 
   await restoreImages(parsed);
+  for (const id of targets) fillMissingPhotos(parsed.pedidos[id].items, CATEGORY_BY_ID[id]);
 
   for (const id of targets) {
     const c = CATEGORY_BY_ID[id];
@@ -956,9 +1066,15 @@ function bindEvents() {
     if (parts.length) el.fVariacao.value = parts.join(', ');
     renderChips();
   });
+  el.fProduto.addEventListener('input', () => {
+    autoPhoto();
+    updateCatalogPressed();
+  });
   el.fProduto.addEventListener('blur', () => {
     const v = clean(el.fProduto.value);
     if (v) el.fProduto.value = store.canonicalFor(cat(), 'produto', v, draft().items);
+    autoPhoto();
+    updateCatalogPressed();
   });
   el.fQtd.addEventListener('focus', () => el.fQtd.select());
 
@@ -969,6 +1085,21 @@ function bindEvents() {
       el.fQtd.value = Math.min(9999, Math.max(1, (Number.isNaN(q) ? 1 : q) + Number(step.dataset.step)));
       el.fQtd.removeAttribute('aria-invalid');
       updateAddPreview();
+      return;
+    }
+    const card = e.target.closest('[data-catalog]');
+    if (card) {
+      el.fProduto.value = card.dataset.catalog;
+      el.fProduto.removeAttribute('aria-invalid');
+      const suggestion = suggestedPhoto(card.dataset.catalog);
+      state.formImageId = suggestion?.id ?? null;
+      state.formImageAuto = suggestion?.source ?? null;
+      state.photoOptOut = null;
+      updateCatalogPressed();
+      renderImagePreview();
+      ensureThumbs();
+      updateAddPreview();
+      if (!isTouch) el.fTipo.focus();
       return;
     }
     const chip = e.target.closest('[data-chip]');
@@ -995,6 +1126,8 @@ function bindEvents() {
       else if (act === 'library') openLibrary();
       else if (act === 'remove') {
         state.formImageId = null;
+        state.formImageAuto = null;
+        state.photoOptOut = foldKey(el.fProduto.value) || null;
         renderImagePreview();
       }
     }
@@ -1108,6 +1241,12 @@ async function init() {
   el.fKeep.checked = state.settings.manterProduto !== false;
   if (!state.settings.unidade) el.metaCard.open = true;
   bindEvents();
+  if (!store.onceDone('catalogo-v1')) {
+    for (const c of CATEGORIES) {
+      if (c.catalog.length && fillMissingPhotos(state.drafts[c.id].items, c)) store.saveDraft(c, state.drafts[c.id]);
+    }
+    store.markOnce('catalogo-v1');
+  }
   renderAll();
 
   if (!(await images.isPersistent())) {

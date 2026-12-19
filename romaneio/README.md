@@ -28,7 +28,10 @@ App web para montar os **pedidos de reposição do quiosque** e gerar um **roman
 - Opção **"Manter produto e foto"**: depois de adicionar, só troca o modelo e a quantidade.
 
 **Fotos**
-- Câmera (no celular), galeria/arquivo, **Ctrl+V** ou botão **Colar**, arrastar e soltar, e uma **biblioteca** com as fotos já usadas.
+- **Catálogo de capas embutido**: 16 linhas de capa já com foto. No menu Capas, toque na foto da capa para preencher o nome e a foto. Digitar o nome também puxa a foto sozinho.
+- **Foto lembrada por produto**: a foto que você usa num produto (em qualquer menu) volta sozinha na próxima vez que digitar o mesmo nome. Assim você só tira a foto uma vez.
+- Itens antigos ou importados sem foto ganham a foto do catálogo automaticamente.
+- Câmera (no celular), galeria/arquivo, **Ctrl+V** ou botão **Colar**, arrastar e soltar, e uma **biblioteca** com o catálogo e as fotos já usadas.
 - Prévia antes de adicionar. A foto é comprimida no aparelho (cerca de 900 px), e no PDF vai uma versão de 400 px, nítida e leve.
 - No PDF, quando o grupo inteiro usa a mesma foto, ela aparece **uma vez só**, numa célula mesclada (como no pedido em papel).
 
@@ -82,6 +85,8 @@ romaneio-reposicao/
 │   ├── jspdf.umd.min.js    # jsPDF 4.2.1 (incluído no repositório, sem CDN)
 │   └── jspdf.LICENSE
 ├── assets/                 # ícones do app
+├── catalogo/
+│   └── capas/              # fotos do catálogo de capas (JPEG, ~30 KB cada)
 ├── LICENSE
 └── README.md
 ```
@@ -183,6 +188,28 @@ Quase tudo fica em **`js/config.js`**:
 - os chips tocáveis embaixo dos campos (`chips`).
 
 Para adicionar um 5º menu, copie um bloco de `CATEGORIES` e mude o `id`, o `label`, o `prefix` e a cor.
+
+---
+
+## Catálogo de fotos
+
+As fotos ficam em `catalogo/<menu>/` e a lista fica em `js/config.js`, no campo `catalog` de cada menu:
+
+```js
+catalog: [
+  { produto: 'Evoclear MagSafe', foto: 'catalogo/capas/evoclear-magsafe.jpg' },
+  // ...
+],
+```
+
+**Para adicionar uma capa nova** (dá para fazer pelo celular, no site do GitHub):
+1. Envie a foto para `catalogo/capas/` (**Add file → Upload files**). Use JPEG, de preferência com até ~700 px no lado maior e nome sem acento nem espaço (ex.: `capa-couro-premium.jpg`).
+2. Em `js/config.js`, adicione uma linha no `catalog` de Capas: `{ produto: 'Capa couro premium', foto: 'catalogo/capas/capa-couro-premium.jpg' },`
+3. Em `sw.js`, adicione `'catalogo/capas/capa-couro-premium.jpg',` à lista `ASSETS` e aumente o `CACHE_VERSION`.
+
+O mesmo vale para os outros menus: crie `catalogo/peliculas/` (por exemplo) e preencha o `catalog` de Películas.
+
+Mesmo sem mexer no catálogo, o app lembra a última foto que você usou em cada produto, neste aparelho.
 
 ---
 

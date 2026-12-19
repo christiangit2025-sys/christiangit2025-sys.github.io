@@ -77,6 +77,8 @@
           <div class="field">
             <label for="fProduto" id="lProduto">Produto</label>
             <input id="fProduto" name="produto" list="dlProduto" enterkeyhint="next" required>
+            <p class="catalog-caption" id="catalogCaption" hidden>Catálogo: toque na capa para preencher o nome e a foto</p>
+            <div class="catalog-strip" id="catalogStrip" hidden></div>
             <p class="hint" id="hProduto"></p>
           </div>
 
@@ -119,6 +121,7 @@
                 <button type="button" class="btn btn-ghost btn-sm" data-img="paste"></button>
                 <button type="button" class="btn btn-ghost btn-sm" data-img="library"></button>
               </div>
+              <p class="image-source" id="imageSource"></p>
             </div>
             <p class="hint">No computador: arraste a imagem para cá ou use Ctrl+V. Uma foto por produto já basta.</p>
           </div>
