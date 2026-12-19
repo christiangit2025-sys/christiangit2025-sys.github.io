@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Romaneio de Reposição</title>
+  <meta name="description" content="Monte os pedidos de reposição do quiosque (Escritório, Acessórios, Capas e Películas) e gere romaneios em PDF direto no navegador.">
+  <meta name="theme-color" content="#111827">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icon-192.png">
+  <link rel="stylesheet" href="css/styles.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <div>
+        <h1>Romaneio de Reposição</h1>
+        <p class="brand-sub" id="brandSub">Pedidos do quiosque em PDF</p>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs" role="tablist" aria-label="Menus de pedido"></nav>
+
+  <p class="banner" id="storageBanner" hidden></p>
+
+  <main class="layout">
+    <div class="col col-form">
+      <!-- Cabeçalho do romaneio -->
+      <details class="card meta-card" id="metaCard">
+        <summary>
+          <span class="meta-title">Dados do pedido</span>
+          <span class="meta-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
+          <span class="meta-summary" id="metaSummary"></span>
+        </summary>
+        <div class="meta-grid">
+          <div class="field">
+            <label for="mUnidade">Quiosque / unidade</label>
+            <input id="mUnidade" placeholder="Ex.: Shopping Ibirapuera" autocomplete="organization">
+            <p class="hint">Sai no título: "Pedido Shopping Ibirapuera". Vale para os 4 menus.</p>
+          </div>
+          <div class="field">
+            <label for="mResponsavel">Responsável</label>
+            <input id="mResponsavel" placeholder="Ex.: Christian" autocomplete="name">
+          </div>
+          <div class="field">
+            <label for="mNumero">Nº do pedido</label>
+            <input id="mNumero" placeholder="Ex.: PEL-20261219-01" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="mDataHora">Data / hora <span class="opt" id="mDataAuto">(automática)</span></label>
+            <div class="inline">
+              <input id="mDataHora" type="datetime-local">
+              <button type="button" class="btn btn-sm btn-ghost" id="mDataNow" title="Usar a hora em que o PDF for gerado">Agora</button>
+            </div>
+          </div>
+          <div class="field span-2">
+            <label for="mObs">Observações do pedido <span class="opt">(opcional)</span></label>
+            <input id="mObs" maxlength="200" placeholder="Ex.: Enviar até sexta. Prioridade: películas IP 17 PM.">
+          </div>
+        </div>
+      </details>
+
+      <!-- Adicionar item -->
+      <section class="card add-card" id="addCard" aria-labelledby="addTitle">
+        <div class="card-head">
+          <h2 id="addTitle">Adicionar item</h2>
+          <span class="cat-pill" id="addCatPill"></span>
+        </div>
+
+        <div class="example" id="exampleBox"></div>
+
+        <form id="itemForm" novalidate autocomplete="off">
+          <div class="field">
+            <label for="fProduto" id="lProduto">Produto</label>
+            <input id="fProduto" name="produto" list="dlProduto" enterkeyhint="next" required>
+            <p class="hint" id="hProduto"></p>
+          </div>
+
+          <div class="field">
+            <label for="fTipo" id="lTipo">Tipo / modelo</label>
+            <input id="fTipo" name="tipo" list="dlTipo" enterkeyhint="next" spellcheck="false">
+            <div class="chips" id="chipsTipo" hidden></div>
+            <p class="hint" id="hTipo"></p>
+          </div>
+
+          <div class="field">
+            <label for="fVariacao" id="lVariacao">Variação</label>
+            <input id="fVariacao" name="variacao" list="dlVariacao" enterkeyhint="next">
+            <div class="chips" id="chipsVariacao" hidden></div>
+            <p class="hint" id="hVariacao"></p>
+          </div>
+
+          <div class="row-2">
+            <div class="field">
+              <label for="fQtd">Quantidade</label>
+              <div class="stepper">
+                <button type="button" class="step" data-step="-1" aria-label="Diminuir quantidade"></button>
+                <input id="fQtd" name="qtd" type="number" inputmode="numeric" min="1" max="9999" step="1" value="1" enterkeyhint="done" required>
+                <button type="button" class="step" data-step="1" aria-label="Aumentar quantidade"></button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="fObs">Obs. <span class="opt">(opcional)</span></label>
+              <input id="fObs" name="obs" maxlength="60" placeholder="Ex.: urgente" enterkeyhint="done">
+            </div>
+          </div>
+
+          <div class="field">
+            <span class="label">Foto <span class="opt">(opcional)</span></span>
+            <div class="image-zone" id="imageZone">
+              <div class="image-preview" id="imagePreview"></div>
+              <div class="image-actions">
+                <button type="button" class="btn btn-ghost btn-sm touch-only" data-img="camera"></button>
+                <button type="button" class="btn btn-ghost btn-sm" data-img="file"></button>
+                <button type="button" class="btn btn-ghost btn-sm" data-img="paste"></button>
+                <button type="button" class="btn btn-ghost btn-sm" data-img="library"></button>
+              </div>
+            </div>
+            <p class="hint">No computador: arraste a imagem para cá ou use Ctrl+V. Uma foto por produto já basta.</p>
+          </div>
+
+          <label class="check">
+            <input type="checkbox" id="fKeep">
+            <span>Manter produto e foto para o próximo item</span>
+          </label>
+
+          <p class="form-error" id="formError" role="alert"></p>
+
+          <div class="form-actions">
+            <button type="button" class="btn btn-ghost" id="btnCancelEdit" hidden>Cancelar edição</button>
+            <button type="submit" class="btn btn-primary btn-block" id="btnAdd">Adicionar ao pedido</button>
+          </div>
+          <p class="add-preview" id="addPreview" aria-live="polite"></p>
+        </form>
+
+        <datalist id="dlProduto"></datalist>
+        <datalist id="dlTipo"></datalist>
+        <datalist id="dlVariacao"></datalist>
+      </section>
+    </div>
+
+    <div class="col col-list">
+      <section class="card list-card" aria-labelledby="listTitle">
+        <div class="card-head">
+          <h2 id="listTitle">Itens do pedido</h2>
+          <div class="list-tools">
+            <button type="button" class="btn btn-sm btn-ghost" data-tool="export"></button>
+            <button type="button" class="btn btn-sm btn-ghost" data-tool="import"></button>
+            <button type="button" class="btn btn-sm btn-ghost btn-danger-text" data-tool="clear"></button>
+          </div>
+        </div>
+        <div id="itemList" class="item-list"></div>
+      </section>
+      <p class="app-foot" id="appFoot"></p>
+    </div>
+  </main>
+
+  <div class="actionbar">
+    <button type="button" class="totals" id="totals" aria-live="polite" title="Ver itens do pedido"></button>
+    <button type="button" class="btn btn-primary btn-lg" id="btnPdf"></button>
+  </div>
+
+  <dialog id="dlg" class="dlg" aria-labelledby="dlgTitle"></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <input type="file" id="inCamera" accept="image/*" capture="environment" hidden>
+  <input type="file" id="inFile" accept="image/*" hidden>
+  <input type="file" id="inJson" accept="application/json,.json" hidden>
+</body>
+</html>
